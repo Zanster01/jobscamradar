@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jobscamradar"
+version = "0.1.0"
+description = "Explainable scam-risk scoring for Indian job listings and WhatsApp recruiter messages. 100% offline, stdlib only."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Tushar Parihar (Zanster01)" }]
+keywords = ["india", "job-scam", "fraud-detection", "nlp", "rule-engine", "offline"]
+
+[project.scripts]
+jobscamradar = "jobscamradar.cli:main"
+
+[tool.setuptools]
+packages = ["jobscamradar"]

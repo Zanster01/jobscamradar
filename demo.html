@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JobScamRadar — offline demo</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.5}
+  textarea{width:100%;height:180px;padding:.6rem;box-sizing:border-box}
+  button{padding:.5rem 1rem;margin:.4rem .4rem .4rem 0;cursor:pointer}
+  #score{font-size:2.2rem;font-weight:700}
+  .bar{height:14px;background:#eee;border-radius:7px;overflow:hidden}
+  #fill{height:100%;width:0;background:#2e7d32;transition:width .3s}
+  li{margin:.25rem 0}.ev{color:#555;font-style:italic}
+  footer{margin-top:2rem;color:#666;font-size:.9rem}
+</style>
+</head>
+<body>
+<h1>JobScamRadar 🇮🇳</h1>
+<p>Paste an Indian job listing or WhatsApp recruiter message. You get a scam-risk
+score (0–100) with the exact reasons. <strong>Runs 100% offline in your browser</strong> —
+nothing is uploaded. This page mirrors the Python rule engine in this repo.</p>
+
+<textarea id="input" placeholder="Paste the job listing / recruiter message here..."></textarea>
+<div>
+  <button onclick="run()">Check risk</button>
+  <button onclick="load('fake')">Load fake example</button>
+  <button onclick="load('genuine')">Load genuine-style example</button>
+</div>
+
+<div id="result" hidden>
+  <div id="score"></div>
+  <div class="bar"><div id="fill"></div></div>
+  <p id="verdict"></p>
+  <h3>Warning signs</h3><ul id="findings"></ul>
+  <h3>Trust signals</h3><ul id="positives"></ul>
+</div>
+
+<footer>Rule-based estimate only — always verify the employer independently.
+Built by Tushar Parihar (Zanster01) · MIT License</footer>
+
+<script>
+const RULES = [
+ ["upfront_money",30,/security deposit|refundable deposit|laptop (charge|deposit|fee)|training (fee|charge)|joining fee|advance payment|deposit (karna|karo|jama)|(paisa|paise|payment) (bhejo|bhejna)|upi (pe|par|me) (bhejo|pay)/i,"Asks for money before joining (deposit / laptop / training charge)"],
+ ["registration_fee",25,/registration fee|registration charge|processing fee|fees? jama (karna|karo)|fee lagegi/i,"Registration / processing fee demanded"],
+ ["no_interview",15,/no interview|without interview|bina interview|direct joining|direct selection/i,"Joining promised without any interview"],
+ ["guaranteed",12,/100% (selection|guarantee|job)|guaranteed (job|selection|income)|pakki naukri/i,"Guaranteed job / selection promised"],
+ ["personal_docs_upfront",15,/(aadhaar|aadhar|pan card|bank details|otp).{0,40}(bhejo|send|share)|(bhejo|send|share).{0,40}(aadhaar|pan card|bank details|otp)/i,"Asks for Aadhaar / PAN / bank details / OTP over chat"],
+ ["urgency",10,/urgent(ly)? (hiring|requirement|joining)|today only|limited seats?|jaldi (karo|apply|join)|abhi (apply|join) karo|immediate joining/i,"Artificial urgency / pressure to decide now"],
+ ["chat_only_contact",10,/whatsapp (par|pe|only|karo|message)|telegram (par|pe|channel|group)/i,"Contact only via WhatsApp / Telegram"],
+ ["task_earning",18,/earn (by|from) (liking|watching|rating)|recharge task|prepaid task|task based earning/i,"Task-based earning (like videos / recharge tasks)"],
+ ["vague_work",8,/simple (mobile|phone) work|mobile se (kaam|earning)|ghar baithe (kamao|earning)|copy paste work/i,"Vague work description (mobile work / ghar baithe kamao)"]
+];
+const SAMPLES = {
+ fake: "URGENT HIRING!!! Work From Home Data Entry Job\nSalary Rs 65,000 per month. Qualification: 12th pass, fresher can apply, no experience needed.\nGhar baithe kamao, simple mobile work.\n100% selection guarantee, bina interview direct joining!\nLimited seats, jaldi karo, offer valid today only.\nJoining ke liye registration fee Rs 999 aur laptop security deposit Rs 5,000 UPI pe bhejo, refundable hai.\nApna Aadhaar card, PAN card aur bank details WhatsApp par bhejo.\nContact: hr.jobs2026@gmail.com, WhatsApp par message karo.",
+ genuine: "Customer Support Executive (Chat Process) - Example Services Pvt Ltd, Gurugram\nNon-voice chat support. Qualification: 12th pass, good written English.\nSalary: Rs 22,000 per month + incentives. Rotational shifts, 5 days working.\nProcess: HR round followed by an assessment test at our office.\nOffice: Sector 18, Gurugram, Haryana 122001.\nApply: careers@exampleservices.in\nNote: We never charge any registration fee or deposit at any stage of hiring."
+};
+function load(k){ document.getElementById('input').value = SAMPLES[k]; run(); }
+function analyze(text){
+  const findings=[], positives=[];
+  const noFee = /\b(no|never|zero)\b[^.]{0,30}\b(fee|charge|deposit)\b|koi (fee|charge) nahi/i.test(text);
+  for(const [id,pts,re,reason] of RULES){
+    if(id==="registration_fee" && noFee) continue;
+    const m = text.match(re);
+    if(m) findings.push({pts,reason,ev:m[0]});
+  }
+  const monthly=[...text.matchAll(/(?:₹|rs\.?)\s*([\d,]{4,})/gi)].map(m=>+m[1].replace(/,/g,""));
+  const top = monthly.length?Math.max(...monthly):0;
+  const lowQual=/12th|10th|fresher|no experience|bina experience/i.test(text);
+  if(top>=100000) findings.push({pts:25,reason:"Salary claim ₹"+top.toLocaleString("en-IN")+"/month is unrealistic for entry level",ev:"₹"+top.toLocaleString("en-IN")+"/month"});
+  else if(top>=60000&&lowQual) findings.push({pts:20,reason:"₹"+top.toLocaleString("en-IN")+"/month offered to 12th-pass / fresher candidates",ev:"₹"+top.toLocaleString("en-IN")+"/month"});
+  else if(top>=40000&&lowQual) findings.push({pts:12,reason:"₹"+top.toLocaleString("en-IN")+"/month for 12th-pass / no-experience is well above market",ev:"₹"+top.toLocaleString("en-IN")+"/month"});
+  const daily=[...text.matchAll(/(?:₹|rs\.?)?\s*([\d,]{3,})\s*(?:per day|daily|roz)/gi)].map(m=>+m[1].replace(/,/g,""));
+  if(daily.length&&Math.max(...daily)>=1000) findings.push({pts:Math.max(...daily)>=2000?20:12,reason:"Daily earning claim of ₹"+Math.max(...daily).toLocaleString("en-IN")+"/day",ev:"₹"+Math.max(...daily).toLocaleString("en-IN")+"/day"});
+  const free=text.match(/[\w.+-]+@(gmail|yahoo|outlook|hotmail|rediffmail)\.com/i);
+  const mail=text.match(/[\w.+-]+@([\w-]+\.[\w.]+)/);
+  if(free) findings.push({pts:12,reason:"Recruiter uses a free email, not a company domain",ev:free[0]});
+  else if(mail) positives.push({pts:-8,reason:"Contact email is on a company domain",ev:mail[0]});
+  if(!/\b(pvt\.?\s*ltd|ltd\.?|llp|technologies|solutions|services|systems|consultancy|enterprises|bank)\b|company\s*:/i.test(text))
+    findings.push({pts:10,reason:"No identifiable company name",ev:"(company name missing)"});
+  const pin=text.match(/\b[1-9]\d{5}\b/);
+  if(pin) positives.push({pts:-6,reason:"PIN-code address you can verify",ev:pin[0]});
+  if(noFee) positives.push({pts:-10,reason:"Explicitly says no fee is charged",ev:"no-fee statement"});
+  const risk=findings.reduce((s,f)=>s+f.pts,0);
+  const trust=Math.max(positives.reduce((s,f)=>s+f.pts,0),-20);
+  return {score:Math.max(0,Math.min(100,risk+trust)),findings:findings.sort((a,b)=>b.pts-a.pts),positives};
+}
+function verdict(s){return s>=75?"VERY HIGH RISK — likely scam, do not pay or share documents":s>=50?"HIGH RISK — verify the company independently before replying":s>=25?"CAUTION — some warning signs, verify before proceeding":"LOW RISK — no major scam signals found (still verify the employer)";}
+function run(){
+  const text=document.getElementById('input').value.trim();
+  if(!text){alert("Paste a listing first, or load an example.");return;}
+  const r=analyze(text);
+  document.getElementById('result').hidden=false;
+  document.getElementById('score').textContent=r.score+"/100";
+  const fill=document.getElementById('fill');
+  fill.style.width=r.score+"%";
+  fill.style.background=r.score>=75?"#c62828":r.score>=50?"#ef6c00":r.score>=25?"#f9a825":"#2e7d32";
+  document.getElementById('verdict').textContent=verdict(r.score);
+  document.getElementById('findings').innerHTML=r.findings.length?r.findings.map(f=>"<li><strong>[+"+f.pts+"]</strong> "+f.reason+"<br><span class='ev'>evidence: &quot;"+f.ev+"&quot;</span></li>").join(""):"<li>None found.</li>";
+  document.getElementById('positives').innerHTML=r.positives.length?r.positives.map(f=>"<li><strong>["+f.pts+"]</strong> "+f.reason+" <span class='ev'>("+f.ev+")</span></li>").join(""):"<li>None found.</li>";
+}
+</script>
+</body>
+</html>
